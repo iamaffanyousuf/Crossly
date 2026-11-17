@@ -36,6 +36,7 @@ import { BuiltinKeyboard } from './BuiltinKeyboard';
 import { FloatingNavControls } from './FloatingNavControls';
 import { MobileMenuDrawer } from './MobileMenuDrawer';
 import { ThemePicker } from './ThemePicker';
+import { loadKeyboardLayout } from '../utils/storage';
 
 interface CrosswordGameProps {
   category: CategoryMeta;
@@ -251,7 +252,14 @@ export const CrosswordGame: React.FC<CrosswordGameProps> = ({
     floating: boolean;
     collapsed: boolean;
     height: number;
-  }>({ floating: true, collapsed: false, height: 158 });
+  }>(() => {
+    const saved = loadKeyboardLayout();
+    return {
+      floating: saved.isFloating,
+      collapsed: saved.collapsed,
+      height: saved.collapsed ? 42 : 158,
+    };
+  });
 
   const elapsedRef = useRef<number>(initialProgress?.elapsedSeconds ?? 0);
   const systemInputRef = useRef<HTMLInputElement>(null);

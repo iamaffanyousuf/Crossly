@@ -8,6 +8,7 @@ import {
   Move,
   Pin,
 } from 'lucide-react';
+import { loadKeyboardLayout, saveKeyboardLayout } from '../utils/storage';
 
 interface BuiltinKeyboardProps {
   onLetter: (letter: string) => void;
@@ -27,12 +28,22 @@ const DRAG_THRESHOLD_PX = 6;
 
 export const BuiltinKeyboard: React.FC<BuiltinKeyboardProps> = React.memo(
   ({ onLetter, onBackspace, onToggleDirection, canToggleDirection, onLayoutChange }) => {
-    const [isFloating, setIsFloating] = useState(true);
-    const [collapsed, setCollapsed] = useState(false);
-    const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+    const initialLayoutRef = useRef<ReturnType<typeof loadKeyboardLayout> | null>(null);
+    if (initialLayoutRef.current === null) {
+      initialLayoutRef.current = loadKeyboardLayout();
+    }
+    const [isFloating, setIsFloating] = useState(() => initialLayoutRef.current!.isFloating);
+    const [collapsed, setCollapsed] = useState(() => initialLayoutRef.current!.collapsed);
+    const [offset, setOffset] = useState<{ x: number; y: number }>(
+      () => initialLayoutRef.current!.offset
+    );
     const panelRef = useRef<HTMLDivElement>(null);
     const offsetRef = useRef(offset);
     offsetRef.current = offset;
+    const isFloatingRef = useRef(isFloating);
+    isFloatingRef.current = isFloating;
+    const collapsedRef = useRef(collapsed);
+    collapsedRef.current = collapsed;
 
     const suppressClickRef = useRef(false);
     const suppressTimerRef = useRef<number | null>(null);
@@ -87,8 +98,19 @@ export const BuiltinKeyboard: React.FC<BuiltinKeyboardProps> = React.memo(
 
     useEffect(() => {
       if (!isFloating) return;
+      setOffset((prev) => {
+        const next = clampOffset(prev.x, prev.y);
+        return next.x === prev.x && next.y === prev.y ? prev : next;
+      });
+    }, [isFloating, collapsed, clampOffset]);
+
+    useEffect(() => {
+      if (!isFloating) return;
       const onResize = () => {
-        setOffset((prev) => clampOffset(prev.x, prev.y));
+        setOffset((prev) => {
+          const next = clampOffset(prev.x, prev.y);
+          return next.x === prev.x && next.y === prev.y ? prev : next;
+        });
       };
       window.addEventListener('resize', onResize);
       return () => window.removeEventListener('resize', onResize);
@@ -115,6 +137,7 @@ export const BuiltinKeyboard: React.FC<BuiltinKeyboardProps> = React.memo(
       const startY = e.clientY;
       const origX = offsetRef.current.x;
       const origY = offsetRef.current.y;
+      let lastOffset = { x: origX, y: origY };
       let moved = immediate;
 
       if (immediate) {
@@ -130,13 +153,19 @@ export const BuiltinKeyboard: React.FC<BuiltinKeyboardProps> = React.memo(
           moved = true;
           suppressClickRef.current = true;
         }
-        setOffset(clampOffset(origX + dx, origY + dy));
+        lastOffset = clampOffset(origX + dx, origY + dy);
+        setOffset(lastOffset);
       };
 
       const finish = (ev: PointerEvent) => {
         if (ev.pointerId !== pointerId) return;
         cleanup();
         if (moved) {
+          saveKeyboardLayout({
+            isFloating: isFloatingRef.current,
+            collapsed: collapsedRef.current,
+            offset: lastOffset,
+          });
           suppressClickRef.current = true;
           if (suppressTimerRef.current !== null) {
             window.clearTimeout(suppressTimerRef.current);
@@ -226,7 +255,15 @@ export const BuiltinKeyboard: React.FC<BuiltinKeyboardProps> = React.memo(
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setOffset({ x: 0, y: 0 })}
+                onClick={() => {
+                  const nextOffset = { x: 0, y: 0 };
+                  setOffset(nextOffset);
+                  saveKeyboardLayout({
+                    isFloating: isFloatingRef.current,
+                    collapsed: collapsedRef.current,
+                    offset: nextOffset,
+                  });
+                }}
                 className="px-2 py-1 rounded-md text-[11px] font-medium cursor-pointer"
                 style={{ color: 'var(--text-muted)' }}
                 title="Re-center keyboard"
@@ -238,9 +275,16 @@ export const BuiltinKeyboard: React.FC<BuiltinKeyboardProps> = React.memo(
               type="button"
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
-                setIsFloating((f) => !f);
-                setOffset({ x: 0, y: 0 });
+                const nextFloating = !isFloatingRef.current;
+                const nextOffset = { x: 0, y: 0 };
+                setIsFloating(nextFloating);
+                setOffset(nextOffset);
                 setCollapsed(false);
+                saveKeyboardLayout({
+                  isFloating: nextFloating,
+                  collapsed: false,
+                  offset: nextOffset,
+                });
               }}
               className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer"
               style={{
@@ -264,7 +308,15 @@ export const BuiltinKeyboard: React.FC<BuiltinKeyboardProps> = React.memo(
             <button
               type="button"
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setCollapsed((c) => !c)}
+              onClick={() => {
+                const nextCollapsed = !collapsedRef.current;
+                setCollapsed(nextCollapsed);
+                saveKeyboardLayout({
+                  isFloating: isFloatingRef.current,
+                  collapsed: nextCollapsed,
+                  offset: offsetRef.current,
+                });
+              }}
               className="p-1 rounded-md cursor-pointer"
               style={{
                 backgroundColor: 'var(--bg-subtle)',

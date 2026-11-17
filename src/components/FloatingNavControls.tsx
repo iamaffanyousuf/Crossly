@@ -6,6 +6,7 @@ import {
   ChevronsRight,
   GripVertical,
 } from 'lucide-react';
+import { loadNavBarOffset, saveNavBarOffset } from '../utils/storage';
 
 interface FloatingNavControlsProps {
   onStepBox: (delta: -1 | 1) => void;
@@ -17,7 +18,7 @@ const DRAG_THRESHOLD_PX = 6;
 
 export const FloatingNavControls: React.FC<FloatingNavControlsProps> = React.memo(
   ({ onStepBox, onStepClue, bottomOffsetPx }) => {
-    const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+    const [offset, setOffset] = useState<{ x: number; y: number }>(() => loadNavBarOffset());
     const barRef = useRef<HTMLDivElement>(null);
     const offsetRef = useRef(offset);
     offsetRef.current = offset;
@@ -83,6 +84,7 @@ export const FloatingNavControls: React.FC<FloatingNavControlsProps> = React.mem
       const startY = e.clientY;
       const origX = offsetRef.current.x;
       const origY = offsetRef.current.y;
+      let lastOffset = { x: origX, y: origY };
       let moved = isHandle;
 
       if (isHandle) {
@@ -98,13 +100,15 @@ export const FloatingNavControls: React.FC<FloatingNavControlsProps> = React.mem
           moved = true;
           suppressClickRef.current = true;
         }
-        setOffset(clampOffset(origX + dx, origY + dy));
+        lastOffset = clampOffset(origX + dx, origY + dy);
+        setOffset(lastOffset);
       };
 
       const finish = (ev: PointerEvent) => {
         if (ev.pointerId !== pointerId) return;
         cleanup();
         if (moved) {
+          saveNavBarOffset(lastOffset);
           suppressClickRef.current = true;
           if (suppressTimerRef.current !== null) {
             window.clearTimeout(suppressTimerRef.current);

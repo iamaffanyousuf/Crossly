@@ -137,3 +137,81 @@ export function loadLastPlayed(): LastPlayedRef | null {
 export function saveLastPlayed(ref: LastPlayedRef): void {
   safeWriteJson(LAST_PLAYED_KEY, ref);
 }
+
+const FLOATING_LAYOUT_KEY = 'lexigrid_v1_floating_layout';
+
+export interface FloatingOffset {
+  x: number;
+  y: number;
+}
+
+export interface SavedKeyboardLayout {
+  isFloating: boolean;
+  collapsed: boolean;
+  offset: FloatingOffset;
+}
+
+interface FloatingLayoutStore {
+  keyboard: SavedKeyboardLayout;
+  navOffset: FloatingOffset;
+}
+
+const DEFAULT_KEYBOARD_LAYOUT: SavedKeyboardLayout = {
+  isFloating: true,
+  collapsed: false,
+  offset: { x: 0, y: 0 },
+};
+
+const DEFAULT_NAV_OFFSET: FloatingOffset = { x: 0, y: 0 };
+
+function sanitizeOffset(raw: unknown): FloatingOffset {
+  if (!raw || typeof raw !== 'object') return { x: 0, y: 0 };
+  const candidate = raw as { x?: unknown; y?: unknown };
+  const x = typeof candidate.x === 'number' && Number.isFinite(candidate.x) ? candidate.x : 0;
+  const y = typeof candidate.y === 'number' && Number.isFinite(candidate.y) ? candidate.y : 0;
+  return { x, y };
+}
+
+function loadFloatingLayoutStore(): FloatingLayoutStore {
+  const saved = safeReadJson<Partial<FloatingLayoutStore>>(FLOATING_LAYOUT_KEY, {});
+  const kb = saved.keyboard;
+  return {
+    keyboard: {
+      isFloating:
+        typeof kb?.isFloating === 'boolean' ? kb.isFloating : DEFAULT_KEYBOARD_LAYOUT.isFloating,
+      collapsed:
+        typeof kb?.collapsed === 'boolean' ? kb.collapsed : DEFAULT_KEYBOARD_LAYOUT.collapsed,
+      offset: sanitizeOffset(kb?.offset),
+    },
+    navOffset: sanitizeOffset(saved.navOffset ?? DEFAULT_NAV_OFFSET),
+  };
+}
+
+export function loadKeyboardLayout(): SavedKeyboardLayout {
+  return loadFloatingLayoutStore().keyboard;
+}
+
+export function saveKeyboardLayout(layout: SavedKeyboardLayout): void {
+  const current = loadFloatingLayoutStore();
+  safeWriteJson(FLOATING_LAYOUT_KEY, {
+    ...current,
+    keyboard: {
+      isFloating: layout.isFloating,
+      collapsed: layout.collapsed,
+      offset: sanitizeOffset(layout.offset),
+    },
+  });
+}
+
+export function loadNavBarOffset(): FloatingOffset {
+  return loadFloatingLayoutStore().navOffset;
+}
+
+export function saveNavBarOffset(offset: FloatingOffset): void {
+  const current = loadFloatingLayoutStore();
+  safeWriteJson(FLOATING_LAYOUT_KEY, {
+    ...current,
+    navOffset: sanitizeOffset(offset),
+  });
+}
+
