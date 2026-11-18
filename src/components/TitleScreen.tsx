@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Grid3X3, Menu, Play, RotateCcw, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRight, Grid3X3, Info, Menu, Play, RotateCcw, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
 import { CATEGORIES, getCategoryMeta } from '../data';
 import { LastPlayedRef, ThemeId } from '../types/crossword';
 import { playKeyTap, playPuzzleComplete } from '../utils/sound';
@@ -19,6 +19,7 @@ interface TitleScreenProps {
   onQuickPlayCategory: (categoryId: string) => void;
   onResumeLast: (ref: LastPlayedRef) => void;
   onOpenBackup?: () => void;
+  onOpenAbout?: () => void;
 }
 
 const MINI_SOLUTION: (string | null)[][] = [
@@ -46,6 +47,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onQuickPlayCategory,
   onResumeLast,
   onOpenBackup,
+  onOpenAbout,
 }) => {
   const [miniCells, setMiniCells] = useState<Record<string, string>>({
     '0,0': 'G',
@@ -235,6 +237,22 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
             >
               <ShieldCheck className="w-4 h-4" style={{ color: 'var(--success)' }} />
               <span>Backup</span>
+            </button>
+          )}
+          {onOpenAbout && (
+            <button
+              type="button"
+              onClick={onOpenAbout}
+              className="inline-flex items-center gap-1.5 rounded-lg border min-h-[40px] px-3 text-xs font-semibold transition-colors cursor-pointer"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
+              }}
+              title="About Crossly"
+            >
+              <Info className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+              <span>About</span>
             </button>
           )}
           <button
@@ -484,6 +502,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
         soundEnabled={soundEnabled}
         onToggleSound={onToggleSound}
         onOpenBackup={onOpenBackup}
+        onOpenAbout={onOpenAbout}
       >
         <div className="space-y-2">
           <div

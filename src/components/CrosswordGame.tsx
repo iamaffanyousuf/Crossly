@@ -55,6 +55,7 @@ interface CrosswordGameProps {
   onSelectPuzzle: (puzzleNumber: number) => void;
   onBackToPuzzles: () => void;
   onOpenBackup?: () => void;
+  onOpenAbout?: () => void;
 }
 
 function formatTimer(sec: number): string {
@@ -225,6 +226,7 @@ export const CrosswordGame: React.FC<CrosswordGameProps> = ({
   onSelectPuzzle,
   onBackToPuzzles,
   onOpenBackup,
+  onOpenAbout,
 }) => {
   const puzzle = useMemo(
     () => generatePuzzle(category.id, puzzleNumber),
@@ -1766,6 +1768,7 @@ export const CrosswordGame: React.FC<CrosswordGameProps> = ({
         soundEnabled={soundEnabled}
         onToggleSound={onToggleSound}
         onOpenBackup={onOpenBackup}
+        onOpenAbout={onOpenAbout}
       >
         {/* Grid Zoom */}
         <div className="space-y-2">

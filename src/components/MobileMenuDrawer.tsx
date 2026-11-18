@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import { Check, ShieldCheck, Volume2, VolumeX, X } from 'lucide-react';
+import { Check, Info, ShieldCheck, Volume2, VolumeX, X } from 'lucide-react';
+import { APP_INFO } from '../config/appInfo';
 import { ThemeId } from '../types/crossword';
 import { THEME_OPTIONS } from './ThemePicker';
 
@@ -13,6 +14,7 @@ interface MobileMenuDrawerProps {
   soundEnabled: boolean;
   onToggleSound: () => void;
   onOpenBackup?: () => void;
+  onOpenAbout?: () => void;
   children?: React.ReactNode;
 }
 
@@ -26,6 +28,7 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
   soundEnabled,
   onToggleSound,
   onOpenBackup,
+  onOpenAbout,
   children,
 }) => {
   useEffect(() => {
@@ -101,32 +104,58 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
           {children}
 
-          {onOpenBackup && (
+          {(onOpenBackup || onOpenAbout) && (
             <div className="space-y-2">
               <div
                 className="text-[11px] font-bold tracking-wider uppercase"
                 style={{ color: 'var(--text-muted)' }}
               >
-                Progress Vault
+                App & Data
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenBackup();
-                }}
-                className="w-full flex items-center justify-between rounded-xl border px-3.5 min-h-[44px] text-xs font-semibold cursor-pointer"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                <span className="flex items-center gap-2.5">
-                  <ShieldCheck className="w-4 h-4" style={{ color: 'var(--success)' }} />
-                  <span>Progress Vault & Backup</span>
-                </span>
-                <span style={{ color: 'var(--accent)' }}>Open</span>
-              </button>
+              <div className="space-y-1.5">
+                {onOpenBackup && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenBackup();
+                    }}
+                    className="w-full flex items-center justify-between rounded-xl border px-3.5 min-h-[44px] text-xs font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <ShieldCheck className="w-4 h-4" style={{ color: 'var(--success)' }} />
+                      <span>Progress Vault & Backup</span>
+                    </span>
+                    <span style={{ color: 'var(--accent)' }}>Open</span>
+                  </button>
+                )}
+                {onOpenAbout && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenAbout();
+                    }}
+                    className="w-full flex items-center justify-between rounded-xl border px-3.5 min-h-[44px] text-xs font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Info className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                      <span>About Crossly</span>
+                    </span>
+                    <span className="font-mono-num" style={{ color: 'var(--text-muted)' }}>
+                      v{APP_INFO.version}
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
           )}
 

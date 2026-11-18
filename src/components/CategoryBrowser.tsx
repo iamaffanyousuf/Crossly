@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Home,
+  Info,
   Menu,
   RotateCcw,
   Search,
@@ -28,6 +29,7 @@ interface CategoryBrowserProps {
   onResetCategory: (categoryId: string) => void;
   onBackToTitle: () => void;
   onOpenBackup?: () => void;
+  onOpenAbout?: () => void;
 }
 
 type FilterTab = 'all' | CategoryGroup;
@@ -42,6 +44,7 @@ export const CategoryBrowser: React.FC<CategoryBrowserProps> = ({
   onResetCategory,
   onBackToTitle,
   onOpenBackup,
+  onOpenAbout,
 }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterTab>('all');
@@ -149,6 +152,22 @@ export const CategoryBrowser: React.FC<CategoryBrowserProps> = ({
               >
                 <ShieldCheck className="w-4 h-4" style={{ color: 'var(--success)' }} />
                 <span>Backup</span>
+              </button>
+            )}
+            {onOpenAbout && (
+              <button
+                type="button"
+                onClick={onOpenAbout}
+                className="inline-flex items-center gap-1.5 rounded-lg border min-h-[40px] px-3 text-xs font-semibold transition-colors cursor-pointer"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: 'var(--bg-canvas)',
+                  color: 'var(--text-primary)',
+                }}
+                title="About Crossly"
+              >
+                <Info className="w-4 h-4" style={{ color: 'var(--accent)' }} />
+                <span>About</span>
               </button>
             )}
             <button
@@ -523,6 +542,7 @@ export const CategoryBrowser: React.FC<CategoryBrowserProps> = ({
         soundEnabled={soundEnabled}
         onToggleSound={onToggleSound}
         onOpenBackup={onOpenBackup}
+        onOpenAbout={onOpenAbout}
       >
         <div className="space-y-2">
           <div

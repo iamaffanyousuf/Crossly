@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AboutModal } from './components/AboutModal';
 import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { CategoryBrowser } from './components/CategoryBrowser';
 import { CrosswordGame } from './components/CrosswordGame';
@@ -48,6 +49,7 @@ export default function App() {
   const [lastPlayed, setLastPlayed] = useState<LastPlayedRef | null>(() => loadLastPlayed());
   const [screen, setScreen] = useState<ScreenView>({ view: 'title' });
   const [showBackupModal, setShowBackupModal] = useState(false);
+  const [showAboutModal, setShowAboutModal] = useState(false);
   const [vaultEpoch, setVaultEpoch] = useState(0);
 
   // Hydrate and self-heal localStorage from IndexedDB/OPFS/CacheStorage vaults on boot
@@ -161,6 +163,7 @@ export default function App() {
   }, []);
 
   const openBackup = useCallback(() => setShowBackupModal(true), []);
+  const openAbout = useCallback(() => setShowAboutModal(true), []);
 
   const openPuzzle = useCallback((categoryId: string, puzzleNumber: number) => {
     const ref = { categoryId, puzzleNumber };
@@ -181,13 +184,16 @@ export default function App() {
   }, [allProgress]);
 
   const backupModalNode = (
-    <BackupRestoreModal
-      open={showBackupModal}
-      onClose={() => setShowBackupModal(false)}
-      allProgress={allProgress}
-      onBackupImported={handleBackupImported}
-      onResetAllProgress={handleResetAllProgress}
-    />
+    <>
+      <BackupRestoreModal
+        open={showBackupModal}
+        onClose={() => setShowBackupModal(false)}
+        allProgress={allProgress}
+        onBackupImported={handleBackupImported}
+        onResetAllProgress={handleResetAllProgress}
+      />
+      <AboutModal open={showAboutModal} onClose={() => setShowAboutModal(false)} />
+    </>
   );
 
   if (screen.view === 'title') {
@@ -211,6 +217,7 @@ export default function App() {
           }}
           onResumeLast={(ref) => openPuzzle(ref.categoryId, ref.puzzleNumber)}
           onOpenBackup={openBackup}
+          onOpenAbout={openAbout}
         />
         {backupModalNode}
       </>
@@ -236,6 +243,7 @@ export default function App() {
             window.scrollTo({ top: 0 });
           }}
           onOpenBackup={openBackup}
+          onOpenAbout={openAbout}
         />
         {backupModalNode}
       </>
@@ -261,6 +269,7 @@ export default function App() {
             window.scrollTo({ top: 0 });
           }}
           onOpenBackup={openBackup}
+          onOpenAbout={openAbout}
         />
         {backupModalNode}
       </>
@@ -296,6 +305,7 @@ export default function App() {
           window.scrollTo({ top: 0 });
         }}
         onOpenBackup={openBackup}
+        onOpenAbout={openAbout}
       />
       {backupModalNode}
     </>

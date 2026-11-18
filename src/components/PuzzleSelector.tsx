@@ -27,6 +27,7 @@ interface PuzzleSelectorProps {
   onResetCategory: (categoryId: string) => void;
   onBack: () => void;
   onOpenBackup?: () => void;
+  onOpenAbout?: () => void;
 }
 
 function formatTime(sec: number): string {
@@ -47,6 +48,7 @@ export const PuzzleSelector: React.FC<PuzzleSelectorProps> = ({
   onResetCategory,
   onBack,
   onOpenBackup,
+  onOpenAbout,
 }) => {
   const [confirmResetCategory, setConfirmResetCategory] = useState(false);
   const [confirmResetSingle, setConfirmResetSingle] = useState<number | null>(null);
@@ -384,6 +386,7 @@ export const PuzzleSelector: React.FC<PuzzleSelectorProps> = ({
         soundEnabled={soundEnabled}
         onToggleSound={onToggleSound}
         onOpenBackup={onOpenBackup}
+        onOpenAbout={onOpenAbout}
       >
         <div className="space-y-2">
           <div
