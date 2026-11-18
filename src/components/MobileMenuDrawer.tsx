@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Check, Volume2, VolumeX, X } from 'lucide-react';
+import { Check, ShieldCheck, Volume2, VolumeX, X } from 'lucide-react';
 import { ThemeId } from '../types/crossword';
 import { THEME_OPTIONS } from './ThemePicker';
 
@@ -12,6 +12,7 @@ interface MobileMenuDrawerProps {
   onThemeChange: (theme: ThemeId) => void;
   soundEnabled: boolean;
   onToggleSound: () => void;
+  onOpenBackup?: () => void;
   children?: React.ReactNode;
 }
 
@@ -24,6 +25,7 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
   onThemeChange,
   soundEnabled,
   onToggleSound,
+  onOpenBackup,
   children,
 }) => {
   useEffect(() => {
@@ -98,6 +100,35 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
           {children}
+
+          {onOpenBackup && (
+            <div className="space-y-2">
+              <div
+                className="text-[11px] font-bold tracking-wider uppercase"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                Progress Vault
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenBackup();
+                }}
+                className="w-full flex items-center justify-between rounded-xl border px-3.5 min-h-[44px] text-xs font-semibold cursor-pointer"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <span className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4" style={{ color: 'var(--success)' }} />
+                  <span>Progress Vault & Backup</span>
+                </span>
+                <span style={{ color: 'var(--accent)' }}>Open</span>
+              </button>
+            </div>
+          )}
 
           {/* Audio Toggle */}
           <div className="space-y-2">

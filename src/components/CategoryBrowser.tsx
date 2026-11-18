@@ -6,6 +6,7 @@ import {
   Menu,
   RotateCcw,
   Search,
+  ShieldCheck,
   Volume2,
   VolumeX,
   X,
@@ -26,6 +27,7 @@ interface CategoryBrowserProps {
   onSelectCategory: (categoryId: string) => void;
   onResetCategory: (categoryId: string) => void;
   onBackToTitle: () => void;
+  onOpenBackup?: () => void;
 }
 
 type FilterTab = 'all' | CategoryGroup;
@@ -39,6 +41,7 @@ export const CategoryBrowser: React.FC<CategoryBrowserProps> = ({
   onSelectCategory,
   onResetCategory,
   onBackToTitle,
+  onOpenBackup,
 }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FilterTab>('all');
@@ -132,6 +135,22 @@ export const CategoryBrowser: React.FC<CategoryBrowserProps> = ({
           {/* Desktop Controls */}
           <div className="hidden md:flex items-center gap-2 shrink-0">
             <PWAInstallButton />
+            {onOpenBackup && (
+              <button
+                type="button"
+                onClick={onOpenBackup}
+                className="inline-flex items-center gap-1.5 rounded-lg border min-h-[40px] px-3 text-xs font-semibold transition-colors cursor-pointer"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: 'var(--bg-canvas)',
+                  color: 'var(--text-primary)',
+                }}
+                title="Progress Vault & Backup"
+              >
+                <ShieldCheck className="w-4 h-4" style={{ color: 'var(--success)' }} />
+                <span>Backup</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onToggleSound}
@@ -503,6 +522,7 @@ export const CategoryBrowser: React.FC<CategoryBrowserProps> = ({
         onThemeChange={onThemeChange}
         soundEnabled={soundEnabled}
         onToggleSound={onToggleSound}
+        onOpenBackup={onOpenBackup}
       >
         <div className="space-y-2">
           <div

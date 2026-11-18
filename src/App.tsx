@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BackupRestoreModal } from './components/BackupRestoreModal';
 import { CategoryBrowser } from './components/CategoryBrowser';
 import { CrosswordGame } from './components/CrosswordGame';
 import { PuzzleSelector } from './components/PuzzleSelector';
@@ -14,9 +15,11 @@ import {
 import {
   getCategoryProgressSummary,
   getPuzzleKey,
+  hydratePermanentVault,
   loadAllProgress,
   loadLastPlayed,
   loadSettings,
+  resetAllProgress,
   resetCategoryProgress,
   resetPuzzleProgress,
   saveLastPlayed,
@@ -44,6 +47,23 @@ export default function App() {
   );
   const [lastPlayed, setLastPlayed] = useState<LastPlayedRef | null>(() => loadLastPlayed());
   const [screen, setScreen] = useState<ScreenView>({ view: 'title' });
+  const [showBackupModal, setShowBackupModal] = useState(false);
+  const [vaultEpoch, setVaultEpoch] = useState(0);
+
+  // Hydrate and self-heal localStorage from IndexedDB/OPFS/CacheStorage vaults on boot
+  useEffect(() => {
+    let active = true;
+    void hydratePermanentVault((restored) => {
+      if (!active) return;
+      setAllProgress({ ...restored.progress });
+      setSettings(restored.settings);
+      setLastPlayed(restored.lastPlayed);
+      setVaultEpoch((e) => e + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Sync theme attribute, .dark class, and mobile theme-color meta
   useEffect(() => {
@@ -126,6 +146,22 @@ export default function App() {
     });
   }, []);
 
+  const handleResetAllProgress = useCallback(async () => {
+    await resetAllProgress();
+    setAllProgress({});
+    setLastPlayed(null);
+    setVaultEpoch((e) => e + 1);
+  }, []);
+
+  const handleBackupImported = useCallback(() => {
+    setAllProgress({ ...loadAllProgress() });
+    setSettings(loadSettings());
+    setLastPlayed(loadLastPlayed());
+    setVaultEpoch((e) => e + 1);
+  }, []);
+
+  const openBackup = useCallback(() => setShowBackupModal(true), []);
+
   const openPuzzle = useCallback((categoryId: string, puzzleNumber: number) => {
     const ref = { categoryId, puzzleNumber };
     saveLastPlayed(ref);
@@ -144,68 +180,90 @@ export default function App() {
     return { totalSolved: solved, totalPuzzles: total };
   }, [allProgress]);
 
+  const backupModalNode = (
+    <BackupRestoreModal
+      open={showBackupModal}
+      onClose={() => setShowBackupModal(false)}
+      allProgress={allProgress}
+      onBackupImported={handleBackupImported}
+      onResetAllProgress={handleResetAllProgress}
+    />
+  );
+
   if (screen.view === 'title') {
     return (
-      <TitleScreen
-        theme={settings.theme}
-        onThemeChange={handleThemeChange}
-        soundEnabled={settings.soundEnabled}
-        onToggleSound={handleToggleSound}
-        totalSolved={totalSolved}
-        totalPuzzles={totalPuzzles}
-        lastPlayed={lastPlayed}
-        onBrowseCategories={() => {
-          setScreen({ view: 'categories' });
-          window.scrollTo({ top: 0 });
-        }}
-        onQuickPlayCategory={(categoryId) => {
-          setScreen({ view: 'puzzles', categoryId });
-          window.scrollTo({ top: 0 });
-        }}
-        onResumeLast={(ref) => openPuzzle(ref.categoryId, ref.puzzleNumber)}
-      />
+      <>
+        <TitleScreen
+          theme={settings.theme}
+          onThemeChange={handleThemeChange}
+          soundEnabled={settings.soundEnabled}
+          onToggleSound={handleToggleSound}
+          totalSolved={totalSolved}
+          totalPuzzles={totalPuzzles}
+          lastPlayed={lastPlayed}
+          onBrowseCategories={() => {
+            setScreen({ view: 'categories' });
+            window.scrollTo({ top: 0 });
+          }}
+          onQuickPlayCategory={(categoryId) => {
+            setScreen({ view: 'puzzles', categoryId });
+            window.scrollTo({ top: 0 });
+          }}
+          onResumeLast={(ref) => openPuzzle(ref.categoryId, ref.puzzleNumber)}
+          onOpenBackup={openBackup}
+        />
+        {backupModalNode}
+      </>
     );
   }
 
   if (screen.view === 'categories') {
     return (
-      <CategoryBrowser
-        theme={settings.theme}
-        onThemeChange={handleThemeChange}
-        soundEnabled={settings.soundEnabled}
-        onToggleSound={handleToggleSound}
-        allProgress={allProgress}
-        onSelectCategory={(categoryId) => {
-          setScreen({ view: 'puzzles', categoryId });
-          window.scrollTo({ top: 0 });
-        }}
-        onResetCategory={handleResetCategory}
-        onBackToTitle={() => {
-          setScreen({ view: 'title' });
-          window.scrollTo({ top: 0 });
-        }}
-      />
+      <>
+        <CategoryBrowser
+          theme={settings.theme}
+          onThemeChange={handleThemeChange}
+          soundEnabled={settings.soundEnabled}
+          onToggleSound={handleToggleSound}
+          allProgress={allProgress}
+          onSelectCategory={(categoryId) => {
+            setScreen({ view: 'puzzles', categoryId });
+            window.scrollTo({ top: 0 });
+          }}
+          onResetCategory={handleResetCategory}
+          onBackToTitle={() => {
+            setScreen({ view: 'title' });
+            window.scrollTo({ top: 0 });
+          }}
+          onOpenBackup={openBackup}
+        />
+        {backupModalNode}
+      </>
     );
   }
 
   if (screen.view === 'puzzles') {
     const category = getCategoryMeta(screen.categoryId) ?? CATEGORIES[0];
     return (
-      <PuzzleSelector
-        category={category}
-        theme={settings.theme}
-        onThemeChange={handleThemeChange}
-        soundEnabled={settings.soundEnabled}
-        onToggleSound={handleToggleSound}
-        allProgress={allProgress}
-        onSelectPuzzle={(num) => openPuzzle(category.id, num)}
-        onResetPuzzle={handleResetPuzzle}
-        onResetCategory={handleResetCategory}
-        onBack={() => {
-          setScreen({ view: 'categories' });
-          window.scrollTo({ top: 0 });
-        }}
-      />
+      <>
+        <PuzzleSelector
+          category={category}
+          theme={settings.theme}
+          onThemeChange={handleThemeChange}
+          soundEnabled={settings.soundEnabled}
+          onToggleSound={handleToggleSound}
+          allProgress={allProgress}
+          onSelectPuzzle={(num) => openPuzzle(category.id, num)}
+          onResetPuzzle={handleResetPuzzle}
+          onResetCategory={handleResetCategory}
+          onBack={() => {
+            setScreen({ view: 'categories' });
+            window.scrollTo({ top: 0 });
+          }}
+          onOpenBackup={openBackup}
+        />
+        {backupModalNode}
+      </>
     );
   }
 
@@ -214,28 +272,32 @@ export default function App() {
     allProgress[getPuzzleKey(activeCategory.id, screen.puzzleNumber)] ?? null;
 
   return (
-    <CrosswordGame
-      key={`${activeCategory.id}:${screen.puzzleNumber}`}
-      category={activeCategory}
-      puzzleNumber={screen.puzzleNumber}
-      initialProgress={initialProg}
-      theme={settings.theme}
-      onThemeChange={handleThemeChange}
-      keyboardMode={settings.keyboardMode}
-      onKeyboardModeChange={handleKeyboardModeChange}
-      soundEnabled={settings.soundEnabled}
-      onToggleSound={handleToggleSound}
-      zoom={settings.zoom}
-      onZoomChange={handleZoomChange}
-      onSaveProgress={(prog, immediate) =>
-        handleSavePuzzleProgress(activeCategory.id, screen.puzzleNumber, prog, immediate)
-      }
-      onResetPuzzle={() => handleResetPuzzle(activeCategory.id, screen.puzzleNumber)}
-      onSelectPuzzle={(num) => openPuzzle(activeCategory.id, num)}
-      onBackToPuzzles={() => {
-        setScreen({ view: 'puzzles', categoryId: activeCategory.id });
-        window.scrollTo({ top: 0 });
-      }}
-    />
+    <>
+      <CrosswordGame
+        key={`${activeCategory.id}:${screen.puzzleNumber}:${vaultEpoch}`}
+        category={activeCategory}
+        puzzleNumber={screen.puzzleNumber}
+        initialProgress={initialProg}
+        theme={settings.theme}
+        onThemeChange={handleThemeChange}
+        keyboardMode={settings.keyboardMode}
+        onKeyboardModeChange={handleKeyboardModeChange}
+        soundEnabled={settings.soundEnabled}
+        onToggleSound={handleToggleSound}
+        zoom={settings.zoom}
+        onZoomChange={handleZoomChange}
+        onSaveProgress={(prog, immediate) =>
+          handleSavePuzzleProgress(activeCategory.id, screen.puzzleNumber, prog, immediate)
+        }
+        onResetPuzzle={() => handleResetPuzzle(activeCategory.id, screen.puzzleNumber)}
+        onSelectPuzzle={(num) => openPuzzle(activeCategory.id, num)}
+        onBackToPuzzles={() => {
+          setScreen({ view: 'puzzles', categoryId: activeCategory.id });
+          window.scrollTo({ top: 0 });
+        }}
+        onOpenBackup={openBackup}
+      />
+      {backupModalNode}
+    </>
   );
 }

@@ -54,6 +54,7 @@ interface CrosswordGameProps {
   onResetPuzzle: () => void;
   onSelectPuzzle: (puzzleNumber: number) => void;
   onBackToPuzzles: () => void;
+  onOpenBackup?: () => void;
 }
 
 function formatTimer(sec: number): string {
@@ -223,6 +224,7 @@ export const CrosswordGame: React.FC<CrosswordGameProps> = ({
   onResetPuzzle,
   onSelectPuzzle,
   onBackToPuzzles,
+  onOpenBackup,
 }) => {
   const puzzle = useMemo(
     () => generatePuzzle(category.id, puzzleNumber),
@@ -459,13 +461,27 @@ export const CrosswordGame: React.FC<CrosswordGameProps> = ({
   });
   latestFlushRef.current = { cells, revealedCells, completed, hintsUsed, persist };
 
-  // Flush elapsed timer ONLY on unmount
+  // Flush elapsed timer & active progress on unmount, backgrounding, or PWA update reload
   useEffect(() => {
-    return () => {
+    const flushNow = () => {
       const cur = latestFlushRef.current;
       if (!cur.completed && Object.keys(cur.cells).length > 0) {
         cur.persist(cur.cells, cur.revealedCells, cur.completed, cur.hintsUsed, true);
       }
+    };
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        flushNow();
+      }
+    };
+    window.addEventListener('pagehide', flushNow);
+    window.addEventListener('beforeunload', flushNow);
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushNow);
+      window.removeEventListener('beforeunload', flushNow);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      flushNow();
     };
   }, []);
 
@@ -1749,6 +1765,7 @@ export const CrosswordGame: React.FC<CrosswordGameProps> = ({
         onThemeChange={onThemeChange}
         soundEnabled={soundEnabled}
         onToggleSound={onToggleSound}
+        onOpenBackup={onOpenBackup}
       >
         {/* Grid Zoom */}
         <div className="space-y-2">

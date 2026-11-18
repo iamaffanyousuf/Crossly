@@ -6,6 +6,7 @@ import {
   Menu,
   Play,
   RotateCcw,
+  ShieldCheck,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ interface PuzzleSelectorProps {
   onResetPuzzle: (categoryId: string, puzzleNumber: number) => void;
   onResetCategory: (categoryId: string) => void;
   onBack: () => void;
+  onOpenBackup?: () => void;
 }
 
 function formatTime(sec: number): string {
@@ -44,6 +46,7 @@ export const PuzzleSelector: React.FC<PuzzleSelectorProps> = ({
   onResetPuzzle,
   onResetCategory,
   onBack,
+  onOpenBackup,
 }) => {
   const [confirmResetCategory, setConfirmResetCategory] = useState(false);
   const [confirmResetSingle, setConfirmResetSingle] = useState<number | null>(null);
@@ -122,6 +125,22 @@ export const PuzzleSelector: React.FC<PuzzleSelectorProps> = ({
 
           {/* Desktop Controls */}
           <div className="hidden md:flex items-center gap-2 shrink-0">
+            {onOpenBackup && (
+              <button
+                type="button"
+                onClick={onOpenBackup}
+                className="inline-flex items-center gap-1.5 rounded-lg border min-h-[40px] px-3 text-xs font-semibold cursor-pointer"
+                style={{
+                  borderColor: 'var(--border-subtle)',
+                  backgroundColor: 'var(--bg-canvas)',
+                  color: 'var(--text-primary)',
+                }}
+                title="Progress Vault & Backup"
+              >
+                <ShieldCheck className="w-4 h-4" style={{ color: 'var(--success)' }} />
+                <span>Backup</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onToggleSound}
@@ -364,6 +383,7 @@ export const PuzzleSelector: React.FC<PuzzleSelectorProps> = ({
         onThemeChange={onThemeChange}
         soundEnabled={soundEnabled}
         onToggleSound={onToggleSound}
+        onOpenBackup={onOpenBackup}
       >
         <div className="space-y-2">
           <div
