@@ -17,7 +17,7 @@ export default defineConfig(() => {
           id: '/',
           name: 'Crossly — Offline Crossword Atlas',
           short_name: 'Crossly',
-          description: 'Offline crossword puzzle game with 1,700+ puzzles across 31 categories and General Easy, Normal, and Hard levels.',
+          description: 'Offline crossword puzzle game with 2,000+ puzzles across 37 themed categories and General Easy, Normal, and Hard levels.',
           theme_color: '#141413',
           background_color: '#F7F7F5',
           display: 'standalone',

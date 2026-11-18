@@ -3,8 +3,8 @@ import test from 'node:test';
 import { CATEGORIES, getCategoryWords } from '../data';
 import { generatePuzzle } from './generator';
 
-test('All 34 categories generate 50+ unique, non-repetitive intersecting crosswords with zero collisions', () => {
-  assert.equal(CATEGORIES.length, 34);
+test('All 40 categories generate 50+ unique, non-repetitive intersecting crosswords with zero collisions', () => {
+  assert.equal(CATEGORIES.length, 40);
 
   let totalPuzzles = 0;
   let minWords = Infinity;
@@ -98,7 +98,7 @@ test('All 34 categories generate 50+ unique, non-repetitive intersecting crosswo
     );
   }
 
-  assert.equal(totalPuzzles, 1715);
+  assert.equal(totalPuzzles, 2015);
   assert.ok(minWords >= 6);
   assert.ok(
     globalWorstPairOverlap <= 5,

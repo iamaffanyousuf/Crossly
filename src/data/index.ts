@@ -2,6 +2,7 @@ import { CategoryMeta, WordEntry } from '../types/crossword';
 import { CATEGORY_EXTRA_PART1 } from './categoriesExtra1';
 import { CATEGORY_EXTRA_PART2 } from './categoriesExtra2';
 import { CATEGORY_EXTRA_PART3 } from './categoriesExtra3';
+import { CATEGORY_WORDS_NEW } from './categoriesNew';
 import { CATEGORY_WORDS_PART1 } from './categoriesPart1';
 import { CATEGORY_WORDS_PART2 } from './categoriesPart2';
 import { CATEGORY_WORDS_PART3 } from './categoriesPart3';
@@ -17,6 +18,7 @@ const SOURCE_BANKS: Record<string, WordEntry[]>[] = [
   CATEGORY_EXTRA_PART2,
   CATEGORY_WORDS_PART3,
   CATEGORY_EXTRA_PART3,
+  CATEGORY_WORDS_NEW,
 ];
 
 const RAW_BANKS: Record<string, WordEntry[]> = {};
