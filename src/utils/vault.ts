@@ -116,17 +116,30 @@ export function sanitizeSettings(raw: unknown): AppSettings {
   return { theme, keyboardMode, soundEnabled, zoom };
 }
 
+function toFiniteNonNegInt(val: unknown): number | undefined {
+  if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+    return Math.floor(val);
+  }
+  if (typeof val === 'string' && val.trim() !== '') {
+    const parsed = Number(val);
+    if (Number.isFinite(parsed) && parsed >= 0) {
+      return Math.floor(parsed);
+    }
+  }
+  return undefined;
+}
+
 export function sanitizeLastPlayed(raw: unknown): LastPlayedRef | null {
   if (!raw || typeof raw !== 'object') return null;
   const candidate = raw as { categoryId?: unknown; puzzleNumber?: unknown };
+  const puzzleNumber = toFiniteNonNegInt(candidate.puzzleNumber);
   if (
     typeof candidate.categoryId === 'string' &&
-    candidate.categoryId.length > 0 &&
-    typeof candidate.puzzleNumber === 'number' &&
-    Number.isInteger(candidate.puzzleNumber) &&
-    candidate.puzzleNumber >= 1
+    candidate.categoryId.trim().length > 0 &&
+    puzzleNumber !== undefined &&
+    puzzleNumber >= 1
   ) {
-    return { categoryId: candidate.categoryId, puzzleNumber: candidate.puzzleNumber };
+    return { categoryId: candidate.categoryId.trim(), puzzleNumber };
   }
   return null;
 }
@@ -134,14 +147,15 @@ export function sanitizeLastPlayed(raw: unknown): LastPlayedRef | null {
 export function sanitizeProgressMap(raw: unknown): Record<string, PuzzleProgress> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const result: Record<string, PuzzleProgress> = {};
-  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
-    if (!key.includes(':') || !val || typeof val !== 'object') continue;
-    const item = val as Partial<PuzzleProgress>;
+  for (const [rawKey, val] of Object.entries(raw as Record<string, unknown>)) {
+    const key = rawKey.trim();
+    if (!key.includes(':') || !val || typeof val !== 'object' || Array.isArray(val)) continue;
+    const item = val as Record<string, unknown>;
     const cells: Record<string, string> = {};
     if (item.cells && typeof item.cells === 'object' && !Array.isArray(item.cells)) {
-      for (const [ck, cv] of Object.entries(item.cells)) {
-        if (typeof cv === 'string' && cv.length > 0) {
-          cells[ck] = cv.slice(0, 1).toUpperCase();
+      for (const [ck, cv] of Object.entries(item.cells as Record<string, unknown>)) {
+        if (typeof cv === 'string' && cv.trim().length > 0) {
+          cells[ck.trim()] = cv.trim().slice(0, 1).toUpperCase();
         }
       }
     }
@@ -151,27 +165,16 @@ export function sanitizeProgressMap(raw: unknown): Record<string, PuzzleProgress
       typeof item.revealedCells === 'object' &&
       !Array.isArray(item.revealedCells)
     ) {
-      for (const [rk, rv] of Object.entries(item.revealedCells)) {
-        if (rv === true) revealedCells[rk] = true;
+      for (const [rk, rv] of Object.entries(item.revealedCells as Record<string, unknown>)) {
+        if (rv === true || rv === 'true' || rv === 1) revealedCells[rk.trim()] = true;
       }
     }
-    const completed = Boolean(item.completed);
-    const elapsedSeconds =
-      typeof item.elapsedSeconds === 'number' &&
-      Number.isFinite(item.elapsedSeconds) &&
-      item.elapsedSeconds >= 0
-        ? Math.floor(item.elapsedSeconds)
-        : 0;
-    const hintsUsed =
-      typeof item.hintsUsed === 'number' && Number.isFinite(item.hintsUsed) && item.hintsUsed >= 0
-        ? Math.floor(item.hintsUsed)
-        : 0;
-    const updatedAt =
-      typeof item.updatedAt === 'number' && Number.isFinite(item.updatedAt) ? item.updatedAt : 0;
-    const completedAt =
-      typeof item.completedAt === 'number' && Number.isFinite(item.completedAt)
-        ? item.completedAt
-        : undefined;
+    const completed =
+      item.completed === true || item.completed === 'true' || item.completed === 1;
+    const elapsedSeconds = toFiniteNonNegInt(item.elapsedSeconds) ?? 0;
+    const hintsUsed = toFiniteNonNegInt(item.hintsUsed) ?? 0;
+    const updatedAt = toFiniteNonNegInt(item.updatedAt) ?? 0;
+    const completedAt = toFiniteNonNegInt(item.completedAt);
 
     result[key] = {
       cells,
@@ -186,20 +189,59 @@ export function sanitizeProgressMap(raw: unknown): Record<string, PuzzleProgress
   return result;
 }
 
+function tryParseJsonIfString(val: unknown): unknown {
+  if (typeof val !== 'string') return val;
+  const trimmed = val.trim();
+  if (!trimmed) return val;
+  try {
+    return JSON.parse(trimmed) as unknown;
+  } catch {
+    return val;
+  }
+}
+
+function hasProgressEntryKeys(obj: Record<string, unknown>): boolean {
+  return Object.keys(obj).some((k) => /^[^:\s]+:\d+$/.test(k.trim()));
+}
+
 export function parseVaultSnapshot(raw: unknown): VaultSnapshot | null {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-  const obj = raw as Record<string, unknown>;
-  const progress = sanitizeProgressMap(obj.progress);
+  const unwrapped = tryParseJsonIfString(raw);
+  if (!unwrapped || typeof unwrapped !== 'object' || Array.isArray(unwrapped)) return null;
+  const obj = unwrapped as Record<string, unknown>;
+
+  // Support legacy localStorage dumps and flat progress dictionaries in addition to standard snapshots
+  let rawProgress: unknown = obj.progress ?? obj.puzzles;
+  let rawSettings: unknown = obj.settings;
+  let rawLastPlayed: unknown = obj.lastPlayed;
+  let rawFloatingLayout: unknown = obj.floatingLayout;
+
+  if (rawProgress === undefined && obj.lexigrid_v1_progress !== undefined) {
+    rawProgress = tryParseJsonIfString(obj.lexigrid_v1_progress);
+    rawSettings = rawSettings ?? tryParseJsonIfString(obj.lexigrid_v1_settings);
+    rawLastPlayed = rawLastPlayed ?? tryParseJsonIfString(obj.lexigrid_v1_last_played);
+    rawFloatingLayout = rawFloatingLayout ?? tryParseJsonIfString(obj.lexigrid_v1_floating_layout);
+  }
+
+  const isFlatProgressMap = rawProgress === undefined && hasProgressEntryKeys(obj);
+  if (isFlatProgressMap) {
+    rawProgress = obj;
+  }
+
+  const hasRecognizedHeader =
+    obj.app === 'crossly' ||
+    obj.schemaVersion !== undefined ||
+    rawProgress !== undefined ||
+    obj.settings !== undefined ||
+    obj.lastPlayed !== undefined ||
+    obj.floatingLayout !== undefined;
+
+  if (!hasRecognizedHeader) return null;
+
+  const progress = sanitizeProgressMap(rawProgress);
+  const parsedRevision = toFiniteNonNegInt(obj.revision);
   const revision =
-    typeof obj.revision === 'number' && Number.isFinite(obj.revision) && obj.revision >= 0
-      ? Math.floor(obj.revision)
-      : Object.keys(progress).length > 0
-      ? 1
-      : 0;
-  const updatedAt =
-    typeof obj.updatedAt === 'number' && Number.isFinite(obj.updatedAt) && obj.updatedAt >= 0
-      ? obj.updatedAt
-      : 0;
+    parsedRevision !== undefined ? parsedRevision : Object.keys(progress).length > 0 ? 1 : 0;
+  const updatedAt = toFiniteNonNegInt(obj.updatedAt) ?? 0;
 
   return {
     schemaVersion: 1,
@@ -207,9 +249,9 @@ export function parseVaultSnapshot(raw: unknown): VaultSnapshot | null {
     revision,
     updatedAt,
     progress,
-    settings: sanitizeSettings(obj.settings),
-    lastPlayed: sanitizeLastPlayed(obj.lastPlayed),
-    floatingLayout: sanitizeFloatingLayout(obj.floatingLayout),
+    settings: sanitizeSettings(tryParseJsonIfString(rawSettings)),
+    lastPlayed: sanitizeLastPlayed(tryParseJsonIfString(rawLastPlayed)),
+    floatingLayout: sanitizeFloatingLayout(tryParseJsonIfString(rawFloatingLayout)),
   };
 }
 
@@ -457,23 +499,94 @@ export function encodeBackupCode(snapshot: VaultSnapshot): string {
   return BACKUP_CODE_PREFIX + btoa(binary);
 }
 
-export function parsePortableBackup(input: string): VaultSnapshot | null {
-  const trimmed = input.trim();
-  if (!trimmed) return null;
+function decodeBase64Payload(rawPayload: string): string | null {
+  // Remove whitespace/zero-width chars inserted by chat/notes line wrapping, then normalize URL-safe base64
+  const compact = rawPayload
+    .replace(/[\s\u200B-\u200D\uFEFF\u00A0]+/g, '')
+    .replace(/-/g, '+')
+    .replace(/_/g, '/');
+
+  // Trim any trailing non-base64 punctuation (e.g., quotes or periods copied with code)
+  const b64Match = compact.match(/^[A-Za-z0-9+/=]+/);
+  if (!b64Match) return null;
+
+  let b64 = b64Match[0];
+  const mod = b64.length % 4;
+  if (mod === 1) return null;
+  if (mod > 0) {
+    b64 = b64 + '='.repeat(4 - mod);
+  }
+
   try {
-    let jsonText = trimmed;
-    if (trimmed.startsWith(BACKUP_CODE_PREFIX)) {
-      const b64 = trimmed.slice(BACKUP_CODE_PREFIX.length).trim();
-      const binary = atob(b64);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
-      }
-      jsonText = new TextDecoder().decode(bytes);
+    const binary = atob(b64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
     }
-    const parsed = JSON.parse(jsonText) as unknown;
-    return parseVaultSnapshot(parsed);
+    return new TextDecoder('utf-8', { fatal: false }).decode(bytes);
   } catch {
     return null;
   }
+}
+
+function stripOuterWrapper(raw: string): string {
+  let text = raw.replace(/[\u200B-\u200D\uFEFF]/g, '').trim();
+  // Strip markdown code fences if present
+  const fenceMatch = text.match(/^```(?:json|text)?\s*([\s\S]*?)\s*```$/i);
+  if (fenceMatch) {
+    text = fenceMatch[1].trim();
+  }
+  // Strip wrapping quotes if user copied quoted code
+  if (
+    (text.startsWith('"') && text.endsWith('"')) ||
+    (text.startsWith("'") && text.endsWith("'"))
+  ) {
+    const inner = text.slice(1, -1).trim();
+    if (/CROSSLY\d*\s*:/i.test(inner) || inner.startsWith('{')) {
+      text = inner;
+    }
+  }
+  return text;
+}
+
+export function parsePortableBackup(input: string): VaultSnapshot | null {
+  const cleaned = stripOuterWrapper(input);
+  if (!cleaned) return null;
+
+  // Try raw and URL-decoded forms in case backup code was percent-encoded in sharing/links
+  const candidates = [cleaned];
+  if (/%[0-9A-Fa-f]{2}/.test(cleaned)) {
+    try {
+      const decoded = stripOuterWrapper(decodeURIComponent(cleaned));
+      if (decoded && decoded !== cleaned) candidates.push(decoded);
+    } catch {
+      // Ignore malformed percent-encoding
+    }
+  }
+
+  for (const candidate of candidates) {
+    try {
+      let jsonText = candidate;
+      const prefixMatch = candidate.match(/CROSSLY\d*\s*:\s*([\s\S]+)$/i);
+      if (prefixMatch) {
+        const decoded = decodeBase64Payload(prefixMatch[1]);
+        if (!decoded) continue;
+        jsonText = decoded;
+      } else if (!candidate.startsWith('{') && !candidate.startsWith('[')) {
+        // Also allow raw base64 payload without prefix if it decodes cleanly to a Crossly JSON snapshot
+        const maybeDecoded = decodeBase64Payload(candidate);
+        if (maybeDecoded && maybeDecoded.trim().startsWith('{')) {
+          jsonText = maybeDecoded;
+        }
+      }
+
+      const parsed = JSON.parse(jsonText) as unknown;
+      const snapshot = parseVaultSnapshot(parsed);
+      if (snapshot) return snapshot;
+    } catch {
+      // Try next candidate
+    }
+  }
+
+  return null;
 }

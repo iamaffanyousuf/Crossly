@@ -49,6 +49,10 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
     setFeedback(null);
     setConfirmResetAll(false);
     setCopied(false);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     let active = true;
     void getVaultHealthStatus().then((status) => {
       if (active) setHealth(status);
@@ -162,10 +166,13 @@ export const BackupRestoreModal: React.FC<BackupRestoreModalProps> = ({
       }
       setPasteCode('');
       onBackupImported();
-      const restoredCount = Object.values(res.snapshot.progress).filter((p) => p.completed).length;
+      const totalSolved = Object.values(res.snapshot.progress).filter((p) => p.completed).length;
       setFeedback({
         type: 'success',
-        text: `Progress restored and locked into vault (${restoredCount} solved puzzles).`,
+        text:
+          res.importedPuzzles > 0
+            ? `Loaded ${res.importedPuzzles} puzzle${res.importedPuzzles === 1 ? '' : 's'} across ${res.importedCategories} categor${res.importedCategories === 1 ? 'y' : 'ies'} (${totalSolved} solved total). Unlisted categories remain untouched.`
+            : 'Backup loaded (0 saved puzzles in this backup). Your current progress is preserved.',
       });
     } finally {
       setBusy(false);

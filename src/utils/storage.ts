@@ -241,8 +241,6 @@ export async function hydratePermanentVault(
   // Ask browser/OS to mark storage as persistent (immune to eviction)
   void requestPersistentStorage();
 
-  const localSnap = buildCurrentSnapshot();
-
   const [idbSnap, opfsSnap, cacheSnap] = await Promise.all([
     readFromIndexedDB(),
     readFromOPFS(),
@@ -256,28 +254,28 @@ export async function hydratePermanentVault(
   hydrationCompleted = true;
 
   const bestDurable = pickAuthoritativeSnapshot([idbSnap, opfsSnap, cacheSnap]);
-  const bestOverall = pickAuthoritativeSnapshot([localSnap, idbSnap, opfsSnap, cacheSnap]);
+  const latestLocal = buildCurrentSnapshot();
+  const bestOverall = pickAuthoritativeSnapshot([latestLocal, idbSnap, opfsSnap, cacheSnap]);
 
   if (!bestOverall) {
-    return localSnap;
+    return latestLocal;
   }
 
   const durableIsNewer =
     bestDurable !== null &&
-    (bestDurable.revision > localSnap.revision ||
-      (bestDurable.revision === localSnap.revision &&
-        Object.keys(bestDurable.progress).length > Object.keys(localSnap.progress).length));
+    (bestDurable.revision > latestLocal.revision ||
+      (bestDurable.revision === latestLocal.revision &&
+        Object.keys(bestDurable.progress).length > Object.keys(latestLocal.progress).length));
 
   if (durableIsNewer && bestDurable) {
     let restored = bestDurable;
     if (preHydrationMutation) {
-      const currentLocal = buildCurrentSnapshot();
       restored = {
         ...bestDurable,
-        revision: Math.max(bestDurable.revision, currentLocal.revision) + 1,
+        revision: Math.max(bestDurable.revision, latestLocal.revision) + 1,
         updatedAt: Date.now(),
-        progress: mergeProgressMaps(bestDurable.progress, currentLocal.progress),
-        lastPlayed: currentLocal.lastPlayed ?? bestDurable.lastPlayed,
+        progress: mergeProgressMaps(bestDurable.progress, latestLocal.progress),
+        lastPlayed: latestLocal.lastPlayed ?? bestDurable.lastPlayed,
       };
     }
     applySnapshotToLocalStorage(restored);
@@ -290,23 +288,23 @@ export async function hydratePermanentVault(
   // ensure all durable engines have an up-to-date copy.
   const anyDurableMissingOrStale =
     !idbSnap ||
-    idbSnap.revision < localSnap.revision ||
+    idbSnap.revision < latestLocal.revision ||
     !opfsSnap ||
-    opfsSnap.revision < localSnap.revision ||
+    opfsSnap.revision < latestLocal.revision ||
     !cacheSnap ||
-    cacheSnap.revision < localSnap.revision;
+    cacheSnap.revision < latestLocal.revision;
 
-  if (anyDurableMissingOrStale && (localSnap.revision > 0 || Object.keys(localSnap.progress).length > 0)) {
+  if (anyDurableMissingOrStale && (latestLocal.revision > 0 || Object.keys(latestLocal.progress).length > 0)) {
     if (readVaultMeta().revision > 0) {
       safeWriteJson(VAULT_META_KEY, {
-        revision: localSnap.revision,
-        updatedAt: localSnap.updatedAt || Date.now(),
+        revision: latestLocal.revision,
+        updatedAt: latestLocal.updatedAt || Date.now(),
       });
     }
-    await enqueueDurableSync(localSnap);
+    await enqueueDurableSync(latestLocal);
   }
 
-  return localSnap;
+  return latestLocal;
 }
 
 export function loadSettings(): AppSettings {
@@ -456,7 +454,15 @@ export function exportVaultBackupCode(): string {
 export async function importVaultBackup(
   rawInput: string,
   mode: 'merge' | 'replace' = 'merge'
-): Promise<{ ok: true; snapshot: VaultSnapshot } | { ok: false; error: string }> {
+): Promise<
+  | {
+      ok: true;
+      snapshot: VaultSnapshot;
+      importedPuzzles: number;
+      importedCategories: number;
+    }
+  | { ok: false; error: string }
+> {
   const parsed = parsePortableBackup(rawInput);
   if (!parsed) {
     return {
@@ -465,9 +471,20 @@ export async function importVaultBackup(
     };
   }
 
+  if (!hydrationCompleted) {
+    preHydrationMutation = true;
+  }
+
   const current = buildCurrentSnapshot();
+  const isFreshVault =
+    current.revision === 0 &&
+    Object.keys(current.progress).length === 0 &&
+    current.lastPlayed === null;
   const nextProgress =
     mode === 'merge' ? mergeProgressMaps(current.progress, parsed.progress) : parsed.progress;
+
+  const importedEntries = Object.keys(parsed.progress);
+  const importedCategories = new Set(importedEntries.map((k) => k.split(':')[0])).size;
 
   const nextSnapshot: VaultSnapshot = {
     schemaVersion: 1,
@@ -475,15 +492,22 @@ export async function importVaultBackup(
     revision: Math.max(current.revision, parsed.revision) + 1,
     updatedAt: Date.now(),
     progress: nextProgress,
-    settings: mode === 'replace' ? parsed.settings : current.settings,
+    settings: mode === 'replace' || isFreshVault ? parsed.settings : current.settings,
     lastPlayed: parsed.lastPlayed ?? current.lastPlayed,
     floatingLayout:
-      mode === 'replace' ? parsed.floatingLayout : current.floatingLayout ?? DEFAULT_FLOATING_LAYOUT,
+      mode === 'replace' || isFreshVault
+        ? parsed.floatingLayout
+        : current.floatingLayout ?? DEFAULT_FLOATING_LAYOUT,
   };
 
   applySnapshotToLocalStorage(nextSnapshot);
   await enqueueDurableSync(nextSnapshot);
-  return { ok: true, snapshot: nextSnapshot };
+  return {
+    ok: true,
+    snapshot: nextSnapshot,
+    importedPuzzles: importedEntries.length,
+    importedCategories,
+  };
 }
 
 export async function requestVaultPersistence(): Promise<boolean | null> {

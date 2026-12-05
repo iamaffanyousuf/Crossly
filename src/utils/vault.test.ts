@@ -133,3 +133,96 @@ test('mergeProgressMaps preserves completed puzzles and richer active progress',
   assert.equal(Object.keys(merged['science:2'].cells).length, 3);
   assert.equal(merged['science:3'].completed, true);
 });
+
+test('parsePortableBackup loads previous-version backup codes with missing fields, line wraps, quotes, and URL-safe base64', () => {
+  // Older backup before floatingLayout and zoom existed, containing only older categories
+  const legacyPayload = {
+    schemaVersion: 1,
+    app: 'crossly',
+    revision: 4,
+    updatedAt: 1700000000000,
+    progress: {
+      'movies:1': {
+        cells: { '0,0': 's', '0,1': 't' },
+        completed: true,
+        elapsedSeconds: 42,
+        hintsUsed: 0,
+        updatedAt: 1700000000000,
+      },
+      'general-easy:2': {
+        cells: { '1,0': 'A' },
+        completed: false,
+        elapsedSeconds: 15,
+        hintsUsed: 1,
+        updatedAt: 1700000000000,
+      },
+    },
+    settings: {
+      theme: 'sepia',
+      keyboardMode: 'builtin',
+      soundEnabled: false,
+    },
+    lastPlayed: { categoryId: 'movies', puzzleNumber: 1 },
+  };
+
+  const b64 = Buffer.from(JSON.stringify(legacyPayload), 'utf8').toString('base64');
+  // Simulate mobile copy-paste: lowercase prefix, label text, quotes, newlines, zero-width space, missing '=' padding, URL-safe chars
+  const mangledCode = `"Crossly Backup: crossly1:${b64
+    .replace(/=+$/, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/(.{16})/g, '$1\n\u200B ')}"`;
+
+  const restored = parsePortableBackup(mangledCode);
+  assert.ok(restored !== null);
+  assert.equal(restored.progress['movies:1']?.completed, true);
+  assert.equal(restored.progress['movies:1']?.cells['0,0'], 'S');
+  assert.equal(restored.progress['general-easy:2']?.elapsedSeconds, 15);
+  assert.equal(restored.settings.theme, 'sepia');
+  assert.equal(restored.settings.zoom, DEFAULT_SETTINGS.zoom);
+  assert.deepEqual(restored.floatingLayout, DEFAULT_FLOATING_LAYOUT);
+
+  // Also supports flat progress map and rejects unrelated JSON
+  const flat = parsePortableBackup(JSON.stringify(legacyPayload.progress));
+  assert.ok(flat !== null);
+  assert.equal(flat.progress['movies:1']?.completed, true);
+  assert.equal(parsePortableBackup('{"hello":"world"}'), null);
+  assert.equal(parsePortableBackup('not a backup code'), null);
+});
+
+test('merging a previous-version backup leaves new categories as untouched/new while restoring included categories', () => {
+  const freshOrPartialCurrent = {
+    'rubik-cube:1': {
+      cells: { '0,0': 'C' },
+      completed: false,
+      elapsedSeconds: 12,
+      hintsUsed: 0,
+      updatedAt: 500,
+    },
+  };
+  const previousVersionBackup = {
+    'movies:1': {
+      cells: { '0,0': 'M' },
+      completed: true,
+      elapsedSeconds: 30,
+      hintsUsed: 0,
+      updatedAt: 100,
+    },
+    'islamic:2': {
+      cells: { '2,1': 'Q' },
+      completed: true,
+      elapsedSeconds: 60,
+      hintsUsed: 0,
+      updatedAt: 100,
+    },
+  };
+
+  const merged = mergeProgressMaps(freshOrPartialCurrent, previousVersionBackup);
+  assert.equal(merged['movies:1']?.completed, true);
+  assert.equal(merged['islamic:2']?.completed, true);
+  assert.equal(merged['rubik-cube:1']?.cells['0,0'], 'C');
+  // Unplayed new categories (like gta-5, memes-trends, babycare) remain absent (status = New)
+  assert.equal(merged['gta-5:1'], undefined);
+  assert.equal(merged['memes-trends:1'], undefined);
+  assert.equal(merged['babycare:1'], undefined);
+});
