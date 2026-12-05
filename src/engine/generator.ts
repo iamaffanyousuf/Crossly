@@ -192,33 +192,67 @@ function applyPlacement(
   board.placements.push({ entry, row, col, dir });
 }
 
+const MAX_WORD_USAGE = 2;
+
 function orderWordsByUsage(
   words: WordEntry[],
   usageCount: Map<string, number>,
+  lastUsedPuzzle: Map<string, number>,
+  currentPuzzle: number,
   rng: () => number
 ): WordEntry[] {
-  const buckets = new Map<number, WordEntry[]>();
+  // Group strictly by usage count first, and for usage === 1 sort older-used words earlier
+  const fresh: WordEntry[] = [];
+  const reusedDistant: WordEntry[] = [];
+  const reusedRecent: WordEntry[] = [];
+  const overCap: WordEntry[] = [];
+
   for (const w of words) {
     const count = usageCount.get(w.word) ?? 0;
-    let bucket = buckets.get(count);
-    if (!bucket) {
-      bucket = [];
-      buckets.set(count, bucket);
+    if (count === 0) {
+      fresh.push(w);
+    } else if (count < MAX_WORD_USAGE) {
+      const lastP = lastUsedPuzzle.get(w.word) ?? -999;
+      if (currentPuzzle - lastP >= 10) {
+        reusedDistant.push(w);
+      } else {
+        reusedRecent.push(w);
+      }
+    } else {
+      overCap.push(w);
     }
-    bucket.push(w);
   }
-  const sortedCounts = [...buckets.keys()].sort((a, b) => a - b);
-  const ordered: WordEntry[] = [];
-  for (const c of sortedCounts) {
-    ordered.push(...shuffleWithRng(buckets.get(c)!, rng));
+
+  // Sort distant reused words roughly oldest-unseen first with puzzle-bucket jitter so
+  // words from the same earlier puzzle do not re-cluster together on their second appearance.
+  const jitterScore = new Map<string, number>();
+  for (const item of reusedDistant) {
+    const staleness = currentPuzzle - (lastUsedPuzzle.get(item.word) ?? -999);
+    jitterScore.set(item.word, staleness + rng() * 14);
   }
-  return ordered;
+  const scoredDistant = shuffleWithRng(reusedDistant, rng).sort((a, b) => {
+    return (jitterScore.get(b.word) ?? 0) - (jitterScore.get(a.word) ?? 0);
+  });
+
+  const eligible = [
+    ...shuffleWithRng(fresh, rng),
+    ...scoredDistant,
+    ...shuffleWithRng(reusedRecent, rng),
+  ];
+
+  // Never include words at or above MAX_WORD_USAGE unless bank is nearly exhausted
+  if (eligible.length >= 24) {
+    return eligible;
+  }
+  return [...eligible, ...shuffleWithRng(overCap, rng)];
 }
 
 function buildCandidateBoard(
   words: WordEntry[],
   usageCount: Map<string, number>,
+  lastUsedPuzzle: Map<string, number>,
   usedAnchors: Set<string>,
+  currentPuzzle: number,
   seedStr: string,
   targetWords: number,
   maxDim: number,
@@ -228,8 +262,8 @@ function buildCandidateBoard(
   const BOARD_SIZE = 25;
   const board = createEmptyBoard(BOARD_SIZE);
 
-  // Order words from least-used to most-used with deterministic shuffle within each tier
-  const ordered = orderWordsByUsage(words, usageCount, rng);
+  // Order words from unused -> long-unseen once-used -> recent once-used (excluding >=2 used)
+  const ordered = orderWordsByUsage(words, usageCount, lastUsedPuzzle, currentPuzzle, rng);
 
   // Choose an unused anchor word preferentially from least-used medium-length words
   const freshAnchors = ordered.filter(
@@ -254,15 +288,15 @@ function buildCandidateBoard(
     Math.floor(BOARD_SIZE / 2) - (startDir === 'across' ? Math.floor(anchor.word.length / 2) : 0);
   applyPlacement(board, anchor, centerR, centerC, startDir);
 
-  // Limit candidate pool per board to the ~85 least-used entries for speed and strong anti-repetition,
-  // falling back to remaining entries if needed on later passes.
+  // Limit initial candidate pool to least-used entries for speed and strong anti-repetition,
+  // pulling from reserve if needed to hit targetWords.
   const remainingAll = ordered.filter((w) => w.word !== anchor.word);
-  let remaining = remainingAll.slice(0, 85);
-  const reserve = remainingAll.slice(85);
+  let remaining = remainingAll.slice(0, 95);
+  const reserve = remainingAll.slice(95);
 
   for (let pass = 0; pass < 4 && board.placements.length < targetWords; pass++) {
-    if (pass === 2 && board.placements.length < Math.min(7, targetWords) && reserve.length > 0) {
-      remaining.push(...reserve.splice(0, 40));
+    if (pass >= 1 && board.placements.length < targetWords && reserve.length > 0) {
+      remaining.push(...reserve.splice(0, 50));
     }
 
     const nextRemaining: WordEntry[] = [];
@@ -326,6 +360,7 @@ function buildCandidateBoard(
 interface CategoryScheduleState {
   nextPuzzle: number;
   usageCount: Map<string, number>;
+  lastUsedPuzzle: Map<string, number>;
   usedAnchors: Set<string>;
   usedWordSets: Set<string>[];
   usedSignatures: Set<string>;
@@ -515,6 +550,7 @@ function ensureCategoryScheduled(categoryId: string, upToPuzzle: number) {
     state = {
       nextPuzzle: 1,
       usageCount: new Map<string, number>(),
+      lastUsedPuzzle: new Map<string, number>(),
       usedAnchors: new Set<string>(),
       usedWordSets: [],
       usedSignatures: new Set<string>(),
@@ -529,32 +565,34 @@ function ensureCategoryScheduled(categoryId: string, upToPuzzle: number) {
       continue;
     }
 
-    let targetWords = 10;
+    let targetWords = 9;
     let maxDim = 13;
     if (meta?.difficulty === 'easy') {
       targetWords = 7 + (p % 3); // 7..9 words
       maxDim = 11 + (p % 2); // 11..12
     } else if (meta?.difficulty === 'normal') {
-      targetWords = 10 + (p % 3); // 10..12 words
+      targetWords = 8 + (p % 3); // 8..10 words
       maxDim = 13 + (p % 2); // 13..14
     } else if (meta?.difficulty === 'hard') {
-      targetWords = 13 + (p % 3); // 13..15 words
-      maxDim = 15 + (p % 2); // 15..16
+      targetWords = 10 + (p % 3); // 10..12 words
+      maxDim = 14 + (p % 2); // 14..15
     } else {
-      targetWords = 9 + (p % 4); // 9..12 words
-      maxDim = 13 + (p % 2); // 13..14
+      targetWords = 7 + (p % 4); // 7..10 words (avg 8.5 -> 425 slots across 50 levels)
+      maxDim = 12 + (p % 2); // 12..13
     }
 
     let bestBoard: BoardState | null = null;
     let bestScore = -Infinity;
 
-    for (let attempt = 0; attempt < 8; attempt++) {
+    for (let attempt = 0; attempt < 10; attempt++) {
       const startDir: Direction = (p + attempt) % 2 === 0 ? 'across' : 'down';
       const candidate = buildCandidateBoard(
         words,
         state.usageCount,
+        state.lastUsedPuzzle,
         state.usedAnchors,
-        `lexigrid:v2:${categoryId}:p${p}:a${attempt}`,
+        p,
+        `lexigrid:v3:${categoryId}:p${p}:a${attempt}`,
         targetWords,
         maxDim,
         startDir
@@ -565,6 +603,18 @@ function ensureCategoryScheduled(categoryId: string, upToPuzzle: number) {
       const sig = [...placedWords].sort().join(',');
       const isDuplicateSig = state.usedSignatures.has(sig);
       const anchorReused = anchorWord ? state.usedAnchors.has(anchorWord) : false;
+
+      let overCapCount = 0;
+      let reusePenalty = 0;
+      for (const w of placedWords) {
+        const curUse = state.usageCount.get(w) ?? 0;
+        if (curUse >= MAX_WORD_USAGE) {
+          overCapCount++;
+        } else if (curUse === 1) {
+          const gap = p - (state.lastUsedPuzzle.get(w) ?? -999);
+          reusePenalty += gap < 8 ? 220 : 35;
+        }
+      }
 
       let maxOverlap = 0;
       let totalSharedSq = 0;
@@ -578,7 +628,7 @@ function ensureCategoryScheduled(categoryId: string, upToPuzzle: number) {
       }
 
       let recentOverlap = 0;
-      const recentStart = Math.max(0, state.usedWordSets.length - 4);
+      const recentStart = Math.max(0, state.usedWordSets.length - 6);
       for (let idx = recentStart; idx < state.usedWordSets.length; idx++) {
         const prevSet = state.usedWordSets[idx];
         for (const w of placedWords) {
@@ -599,9 +649,12 @@ function ensureCategoryScheduled(categoryId: string, upToPuzzle: number) {
         Math.abs(acrossCount - downCount) * 20 -
         area * 0.35 -
         (isDuplicateSig ? 50000 : 0) -
+        overCapCount * 25000 -
         (anchorReused ? 6000 : 0) -
+        reusePenalty -
         maxOverlap * 240 -
-        recentOverlap * 180 -
+        (maxOverlap >= 4 ? (maxOverlap - 3) * 1800 : 0) -
+        recentOverlap * 200 -
         totalSharedSq * 18;
 
       if (score > bestScore) {
@@ -613,6 +666,7 @@ function ensureCategoryScheduled(categoryId: string, upToPuzzle: number) {
         candidate.placements.length >= targetWords &&
         acrossCount >= 2 &&
         downCount >= 2 &&
+        overCapCount === 0 &&
         !isDuplicateSig &&
         !anchorReused &&
         maxOverlap <= 2 &&
@@ -629,6 +683,7 @@ function ensureCategoryScheduled(categoryId: string, upToPuzzle: number) {
     }
     for (const w of chosenWords) {
       state.usageCount.set(w, (state.usageCount.get(w) ?? 0) + 1);
+      state.lastUsedPuzzle.set(w, p);
     }
     state.usedWordSets.push(new Set(chosenWords));
     state.usedSignatures.add([...chosenWords].sort().join(','));

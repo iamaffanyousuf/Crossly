@@ -3,27 +3,43 @@ import test from 'node:test';
 import { CATEGORIES, getCategoryWords } from '../data';
 import { generatePuzzle } from './generator';
 
-test('All 40 categories generate 50+ unique, non-repetitive intersecting crosswords with zero collisions', () => {
-  assert.equal(CATEGORIES.length, 40);
+test('All 51 categories generate 50+ unique, non-repetitive intersecting crosswords with max 2 uses per word', () => {
+  assert.equal(CATEGORIES.length, 51);
 
   let totalPuzzles = 0;
   let minWords = Infinity;
   let globalWorstPairOverlap = 0;
   let globalWorstAdjacentOverlap = 0;
+  let globalMaxWordRepeat = 0;
+  const clueDraftPattern = /(?:\bwait\b(?!er|ress)|already\s+exists|exists!|no—|\boops\b)/i;
+  const clueCapsDraftPattern = /\b(?:use|try)\s+[A-Z]{2,}\b/;
 
   for (const cat of CATEGORIES) {
     const bank = getCategoryWords(cat.id);
+    const minExpected =
+      cat.id === 'general-easy'
+        ? 265
+        : cat.id === 'general-normal'
+          ? 295
+          : cat.id === 'general-hard'
+            ? 340
+            : 250;
     assert.ok(
-      bank.length >= 120,
-      `${cat.id} bank only has ${bank.length} unique clean words (expected >= 120)`
+      bank.length >= minExpected,
+      `${cat.id} bank only has ${bank.length} unique clean words (expected >= ${minExpected})`
     );
     for (const entry of bank) {
       assert.ok(entry.clue.trim().length > 0, `Empty clue for ${cat.id}:${entry.word}`);
+      assert.ok(
+        !clueDraftPattern.test(entry.clue) && !clueCapsDraftPattern.test(entry.clue),
+        `Draft note found in clue for ${cat.id}:${entry.word} -> ${entry.clue}`
+      );
     }
 
     assert.ok(cat.puzzleCount >= 50, `${cat.id} should have at least 50 puzzles`);
     const fullSignatures = new Set<string>();
     const puzzleWordSets: Set<string>[] = [];
+    const wordUsage = new Map<string, number>();
 
     for (let n = 1; n <= cat.puzzleCount; n++) {
       const puzzle = generatePuzzle(cat.id, n);
@@ -77,6 +93,16 @@ test('All 40 categories generate 50+ unique, non-repetitive intersecting crosswo
       fullSignatures.add(fullSig);
 
       const curSet = new Set(words);
+      for (const w of curSet) {
+        const nextCount = (wordUsage.get(w) ?? 0) + 1;
+        wordUsage.set(w, nextCount);
+        if (nextCount > globalMaxWordRepeat) globalMaxWordRepeat = nextCount;
+        assert.ok(
+          nextCount <= 2,
+          `Word "${w}" in ${cat.id} repeated ${nextCount} times (max allowed is 2)`
+        );
+      }
+
       for (let prevIdx = 0; prevIdx < puzzleWordSets.length; prevIdx++) {
         const prevSet = puzzleWordSets[prevIdx];
         let shared = 0;
@@ -98,8 +124,9 @@ test('All 40 categories generate 50+ unique, non-repetitive intersecting crosswo
     );
   }
 
-  assert.equal(totalPuzzles, 2015);
+  assert.equal(totalPuzzles, 2565);
   assert.ok(minWords >= 6);
+  assert.ok(globalMaxWordRepeat <= 2, `Max word repeat across levels was ${globalMaxWordRepeat}`);
   assert.ok(
     globalWorstPairOverlap <= 5,
     `Pairwise overlap too high across a category: ${globalWorstPairOverlap}`

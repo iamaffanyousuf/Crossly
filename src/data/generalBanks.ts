@@ -38,6 +38,14 @@ export const CATEGORIES: CategoryMeta[] = [
   { id: 'chess', name: 'Chess', group: 'popular', subtitle: 'Pieces, openings, tactics & grandmasters', puzzleCount: 50 },
   { id: 'wwe', name: 'WWE', group: 'special', subtitle: 'Superstars, finishers & WrestleMania', puzzleCount: 50 },
   { id: 'love', name: 'Love', group: 'popular', subtitle: 'Romance, poetry & timeless affection', puzzleCount: 50 },
+  { id: 'rubik-cube', name: "Rubik's Cube", group: 'popular', subtitle: 'CFOP, speedcubing, algorithms & twisty puzzles', puzzleCount: 50 },
+  { id: 'memes-trends', name: 'Memes & Trends', group: 'popular', subtitle: 'Viral formats, slang & social media culture', puzzleCount: 50 },
+  { id: 'fashion', name: 'Fashion', group: 'popular', subtitle: 'Runways, silhouettes, fabrics & style icons', puzzleCount: 50 },
+  { id: 'gta-vice-city', name: 'GTA: Vice City', group: 'popular', subtitle: 'Tommy Vercetti, Ocean Beach & 80s neon Miami', puzzleCount: 50 },
+  { id: 'gta-san-andreas', name: 'GTA: San Andreas', group: 'popular', subtitle: 'CJ, Grove Street, Los Santos & Big Smoke', puzzleCount: 50 },
+  { id: 'gta-4', name: 'GTA IV', group: 'popular', subtitle: 'Niko Bellic, Liberty City & Broker alleys', puzzleCount: 50 },
+  { id: 'gta-5', name: 'GTA V', group: 'popular', subtitle: 'Michael, Franklin, Trevor & Los Santos heists', puzzleCount: 50 },
+  { id: 'gta-6', name: 'GTA VI', group: 'popular', subtitle: 'Lucia, Jason, Leonida & Vice City return', puzzleCount: 50 },
 
   // Creators & STEM Specials (50 each)
   { id: 'mark-rober', name: 'Mark Rober', group: 'special', subtitle: 'CrunchLabs, glitter traps & backyard STEM', puzzleCount: 50 },
@@ -48,6 +56,7 @@ export const CATEGORIES: CategoryMeta[] = [
   { id: 'mathematics', name: 'Mathematics', group: 'special', subtitle: 'Algebra, calculus, primes & topology', puzzleCount: 50 },
   { id: 'chemistry', name: 'Chemistry', group: 'special', subtitle: 'Elements, bonds, reactions & labware', puzzleCount: 50 },
   { id: 'biology', name: 'Biology', group: 'special', subtitle: 'Cells, genetics, ecosystems & evolution', puzzleCount: 50 },
+  { id: 'psychology', name: 'Psychology', group: 'special', subtitle: 'Cognition, memory, behavior & mental health', puzzleCount: 50 },
 
   // Knowledge, Arts & Everyday World (50 each)
   { id: 'science', name: 'Science', group: 'knowledge', subtitle: 'Discovery, biology, matter & method', puzzleCount: 50 },
@@ -69,6 +78,8 @@ export const CATEGORIES: CategoryMeta[] = [
   { id: 'cutlery', name: 'Cutlery', group: 'knowledge', subtitle: 'Knives, flatware & table settings', puzzleCount: 50 },
   { id: 'hygiene', name: 'Hygiene', group: 'knowledge', subtitle: 'Daily cleanliness, skincare & dental care', puzzleCount: 50 },
   { id: 'makeup', name: 'Makeup', group: 'knowledge', subtitle: 'Cosmetics, brushes, shades & finishes', puzzleCount: 50 },
+  { id: 'households', name: 'Households', group: 'knowledge', subtitle: 'Chores, laundry, storage & home organization', puzzleCount: 50 },
+  { id: 'babycare', name: 'Babycare', group: 'knowledge', subtitle: 'Nursery essentials, feeding, sleep & early milestones', puzzleCount: 50 },
 ];
 
 export const GENERAL_WORDS: Record<string, WordEntry[]> = {
